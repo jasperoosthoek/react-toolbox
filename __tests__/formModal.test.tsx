@@ -23,7 +23,9 @@ import {
   renderHelpers,
   render,
   fireEvent,
+  waitFor,
 } from './utils';
+import { act } from '@testing-library/react';
 
 describe('Form Modal Tests', () => {
   afterEach(() => {
@@ -926,6 +928,321 @@ describe('Form Modal Tests', () => {
 
       fireEvent.click(getByText('Save'));
       expect(queryByText('Will Close')).not.toBeInTheDocument();
+    });
+  });
+
+  describe('FormModalProvider promise-returning handlers', () => {
+    const promiseFormFields = {
+      name: {
+        initialValue: '',
+        label: 'Name',
+        required: false,
+        type: 'string' as const,
+      },
+    };
+
+    // A promise that the test resolves or rejects by hand
+    const deferred = () => {
+      let resolve!: (value?: unknown) => void;
+      let reject!: (reason?: unknown) => void;
+      const promise = new Promise((res, rej) => {
+        resolve = res;
+        reject = rej;
+      });
+      return { promise, resolve, reject };
+    };
+
+    const OpenButtons = () => {
+      const { showCreateModal, showEditModal } = useFormModal();
+      return (
+        <>
+          <button onClick={() => showCreateModal()} data-testid="open-create">Create</button>
+          <button onClick={() => showEditModal({ name: 'Existing' })} data-testid="open-edit">Edit</button>
+        </>
+      );
+    };
+
+    const renderProvider = (props: Record<string, any>) =>
+      render(
+        <TestWrapper>
+          <FormModalProvider
+            formFields={promiseFormFields}
+            initialState={{ name: '' }}
+            createModalTitle="Create Item"
+            editModalTitle="Edit Item"
+            {...props}
+          >
+            <OpenButtons />
+          </FormModalProvider>
+        </TestWrapper>
+      );
+
+    const isLoading = () => document.querySelector('.modal-footer [data-testid="spinner"]') !== null;
+    const footerButton = (text: string) =>
+      Array.from(document.querySelectorAll('.modal-footer button')).find(b => b.textContent === text) as HTMLButtonElement;
+
+    it('closes the create modal when onCreate resolves', async () => {
+      const save = deferred();
+      const onCreate = jest.fn(() => save.promise);
+      const { getByTestId, getByText, getByLabelText, queryByText } = renderProvider({ onCreate });
+
+      fireEvent.click(getByTestId('open-create'));
+      fireEvent.change(getByLabelText(/Name/), { target: { value: 'New Item' } });
+      fireEvent.click(getByText('Save'));
+
+      // Pending: modal open, Save and Close disabled, spinner shown
+      expect(onCreate).toHaveBeenCalledWith(expect.objectContaining({ name: 'New Item' }), expect.any(Function));
+      expect(getByText('Save')).toBeDisabled();
+      expect(footerButton('Close')).toBeDisabled();
+      expect(isLoading()).toBe(true);
+
+      await act(async () => { save.resolve(); });
+
+      await waitFor(() => expect(queryByText('Create Item')).not.toBeInTheDocument());
+    });
+
+    it('keeps the create modal open with its values and re-enables Save when onCreate rejects', async () => {
+      const firstSave = deferred();
+      const onCreate = jest.fn()
+        .mockImplementationOnce(() => firstSave.promise)
+        .mockImplementationOnce(() => Promise.resolve());
+      const { getByTestId, getByText, getByLabelText, queryByText } = renderProvider({ onCreate });
+
+      fireEvent.click(getByTestId('open-create'));
+      fireEvent.change(getByLabelText(/Name/), { target: { value: 'Duplicate' } });
+      fireEvent.click(getByText('Save'));
+      expect(getByText('Save')).toBeDisabled();
+
+      await act(async () => { firstSave.reject(new Error('409 Conflict')); });
+
+      await waitFor(() => expect(getByText('Save')).not.toBeDisabled());
+      expect(queryByText('Create Item')).toBeInTheDocument();
+      expect(footerButton('Close')).not.toBeDisabled();
+      expect(isLoading()).toBe(false);
+      expect(getByLabelText(/Name/)).toHaveValue('Duplicate');
+
+      // The user can retry; a successful retry closes the modal
+      fireEvent.click(getByText('Save'));
+      expect(onCreate).toHaveBeenCalledTimes(2);
+      await waitFor(() => expect(queryByText('Create Item')).not.toBeInTheDocument());
+    });
+
+    it('closes the edit modal when onUpdate resolves', async () => {
+      const onUpdate = jest.fn(() => Promise.resolve());
+      const { getByTestId, getByText, queryByText } = renderProvider({ onUpdate });
+
+      fireEvent.click(getByTestId('open-edit'));
+      fireEvent.click(getByText('Save'));
+
+      await waitFor(() => expect(queryByText('Edit Item')).not.toBeInTheDocument());
+      expect(onUpdate).toHaveBeenCalledWith(expect.objectContaining({ name: 'Existing' }), expect.any(Function));
+    });
+
+    it('keeps the edit modal open and re-enables Save when onSave rejects', async () => {
+      const onSave = jest.fn(() => Promise.reject(new Error('409 Conflict')));
+      const { getByTestId, getByText, getByLabelText, queryByText } = renderProvider({ onSave });
+
+      fireEvent.click(getByTestId('open-edit'));
+      fireEvent.change(getByLabelText(/Name/), { target: { value: 'Changed' } });
+      fireEvent.click(getByText('Save'));
+
+      await waitFor(() => expect(getByText('Save')).not.toBeDisabled());
+      expect(queryByText('Edit Item')).toBeInTheDocument();
+      expect(getByLabelText(/Name/)).toHaveValue('Changed');
+      expect(isLoading()).toBe(false);
+    });
+
+    it('lets the caller show the error, e.g. through validate', async () => {
+      const Wrapper = () => {
+        const [conflict, setConflict] = React.useState<string | null>(null);
+        return (
+          <FormModalProvider
+            formFields={promiseFormFields}
+            initialState={{ name: '' }}
+            createModalTitle="Create Item"
+            validate={({ name }) => ({ name: conflict && name === conflict ? 'Name already exists' : undefined })}
+            onCreate={(data: { name: string }) =>
+              Promise.reject(new Error('409')).catch((error) => {
+                setConflict(data.name);
+                throw error;
+              })
+            }
+          >
+            <OpenButtons />
+          </FormModalProvider>
+        );
+      };
+      const { getByTestId, getByText, getByLabelText, findByText, queryByText } = render(
+        <TestWrapper><Wrapper /></TestWrapper>
+      );
+
+      fireEvent.click(getByTestId('open-create'));
+      fireEvent.change(getByLabelText(/Name/), { target: { value: 'Taken' } });
+      fireEvent.click(getByText('Save'));
+
+      expect(await findByText('Name already exists')).toBeInTheDocument();
+      expect(queryByText('Create Item')).toBeInTheDocument();
+      expect(getByText('Save')).not.toBeDisabled();
+    });
+
+    it('retries after a rejection: the user changes a value and the second Save closes the modal', async () => {
+      const onCreate = jest.fn()
+        .mockImplementationOnce(() => Promise.reject(new Error('409 slug taken')))
+        .mockImplementationOnce(() => Promise.resolve());
+      const { getByTestId, getByText, getByLabelText, queryByText } = renderProvider({ onCreate });
+
+      fireEvent.click(getByTestId('open-create'));
+      fireEvent.change(getByLabelText(/Name/), { target: { value: 'taken-slug' } });
+      fireEvent.click(getByText('Save'));
+
+      await waitFor(() => expect(getByText('Save')).not.toBeDisabled());
+      expect(queryByText('Create Item')).toBeInTheDocument();
+
+      fireEvent.change(getByLabelText(/Name/), { target: { value: 'free-slug' } });
+      fireEvent.click(getByText('Save'));
+
+      await waitFor(() => expect(queryByText('Create Item')).not.toBeInTheDocument());
+      expect(onCreate).toHaveBeenCalledTimes(2);
+      expect(onCreate).toHaveBeenNthCalledWith(1, expect.objectContaining({ name: 'taken-slug' }), expect.any(Function));
+      expect(onCreate).toHaveBeenNthCalledWith(2, expect.objectContaining({ name: 'free-slug' }), expect.any(Function));
+    });
+
+    it('keeps the edited values in the edit modal after onUpdate rejects, and passes includeData', async () => {
+      const onUpdate = jest.fn()
+        .mockImplementationOnce(() => Promise.reject(new Error('409 Conflict')))
+        .mockImplementationOnce(() => Promise.resolve());
+      const { getByTestId, getByText, getByLabelText, queryByText } = renderProvider({
+        onUpdate,
+        includeData: { orgId: 42 },
+      });
+
+      fireEvent.click(getByTestId('open-edit'));
+      expect(getByLabelText(/Name/)).toHaveValue('Existing');
+      fireEvent.change(getByLabelText(/Name/), { target: { value: 'Edited' } });
+      fireEvent.click(getByText('Save'));
+
+      await waitFor(() => expect(getByText('Save')).not.toBeDisabled());
+      expect(queryByText('Edit Item')).toBeInTheDocument();
+      expect(getByLabelText(/Name/)).toHaveValue('Edited');
+      expect(footerButton('Close')).not.toBeDisabled();
+      expect(isLoading()).toBe(false);
+      expect(onUpdate).toHaveBeenLastCalledWith({ name: 'Edited', orgId: 42 }, expect.any(Function));
+
+      // Retrying with the kept values sends them again, still with includeData
+      fireEvent.click(getByText('Save'));
+      await waitFor(() => expect(queryByText('Edit Item')).not.toBeInTheDocument());
+      expect(onUpdate).toHaveBeenLastCalledWith({ name: 'Edited', orgId: 42 }, expect.any(Function));
+    });
+
+    it('keeps the modal closed without an unhandled rejection when an async handler calls the callback and then throws', async () => {
+      const unhandled = jest.fn();
+      process.on('unhandledRejection', unhandled);
+      try {
+        const onCreate = jest.fn(async (data, callback) => {
+          callback();
+          await Promise.resolve();
+          throw new Error('failed after closing');
+        });
+        const { getByTestId, getByText, queryByText } = renderProvider({ onCreate });
+
+        fireEvent.click(getByTestId('open-create'));
+        fireEvent.click(getByText('Save'));
+        expect(queryByText('Create Item')).not.toBeInTheDocument();
+
+        // Let the rejection settle, and give Node a macrotask to report unhandled rejections
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+
+        expect(queryByText('Create Item')).not.toBeInTheDocument();
+        expect(onCreate).toHaveBeenCalledTimes(1);
+        expect(unhandled).not.toHaveBeenCalled();
+      } finally {
+        process.off('unhandledRejection', unhandled);
+      }
+    });
+
+    it.each([
+      ['true', true],
+      ['an object without then', { ok: true }],
+      ['an object with a non-function then', { then: 'not a function' }],
+    ])('treats a handler returning %s as callback style', async (_, returnValue) => {
+      let close: () => void = () => {};
+      const onCreate = jest.fn((data, callback) => {
+        close = callback;
+        return returnValue;
+      });
+      const { getByTestId, getByText, queryByText } = renderProvider({ onCreate });
+
+      fireEvent.click(getByTestId('open-create'));
+      fireEvent.click(getByText('Save'));
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 0)); });
+
+      // Still open and loading: the return value doesn't close the modal
+      expect(queryByText('Create Item')).toBeInTheDocument();
+      expect(getByText('Save')).toBeDisabled();
+      expect(isLoading()).toBe(true);
+
+      act(() => close());
+      expect(queryByText('Create Item')).not.toBeInTheDocument();
+    });
+
+    describe('callback-style handlers (unchanged)', () => {
+      it('closes the modal when the handler calls the callback', () => {
+        const onCreate = jest.fn((data, callback) => callback());
+        const { getByTestId, getByText, queryByText } = renderProvider({ onCreate });
+
+        fireEvent.click(getByTestId('open-create'));
+        fireEvent.click(getByText('Save'));
+
+        // Synchronous, as before: no awaiting needed
+        expect(queryByText('Create Item')).not.toBeInTheDocument();
+      });
+
+      it('closes the modal when the handler calls the callback later', () => {
+        jest.useFakeTimers();
+        try {
+          const onUpdate = jest.fn((data, callback) => { setTimeout(callback, 100); });
+          const { getByTestId, getByText, queryByText } = renderProvider({ onUpdate });
+
+          fireEvent.click(getByTestId('open-edit'));
+          fireEvent.click(getByText('Save'));
+          expect(getByText('Save')).toBeDisabled();
+          expect(queryByText('Edit Item')).toBeInTheDocument();
+
+          act(() => { jest.advanceTimersByTime(100); });
+          expect(queryByText('Edit Item')).not.toBeInTheDocument();
+        } finally {
+          jest.useRealTimers();
+        }
+      });
+
+      it('stays open and loading while the handler has not called the callback', () => {
+        const onCreate = jest.fn(() => undefined);
+        const { getByTestId, getByText, queryByText } = renderProvider({ onCreate });
+
+        fireEvent.click(getByTestId('open-create'));
+        fireEvent.click(getByText('Save'));
+
+        expect(queryByText('Create Item')).toBeInTheDocument();
+        expect(getByText('Save')).toBeDisabled();
+        expect(isLoading()).toBe(true);
+      });
+
+      it('closes once for an async handler that calls the callback', async () => {
+        const onCreate = jest.fn(async (data, callback) => {
+          await Promise.resolve();
+          callback();
+        });
+        const { getByTestId, getByText, queryByText } = renderProvider({ onCreate });
+
+        fireEvent.click(getByTestId('open-create'));
+        fireEvent.click(getByText('Save'));
+
+        await waitFor(() => expect(queryByText('Create Item')).not.toBeInTheDocument());
+        // Reopening shows a fresh modal that isn't closed by a late second resolution
+        fireEvent.click(getByTestId('open-create'));
+        await act(async () => { await Promise.resolve(); });
+        expect(queryByText('Create Item')).toBeInTheDocument();
+      });
     });
   });
 

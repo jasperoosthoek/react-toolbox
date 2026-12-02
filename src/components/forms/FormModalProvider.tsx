@@ -129,49 +129,59 @@ export const FormModalProvider: React.FC<FormModalProviderProps<T, K>> = ({
   // Provide default values
   const safeIncludeData = (includeData || {}) as K;
 
-  const handleCreateSubmit: OnSubmit<T> = (state, callback) => {
-    // Priority: onCreate > onSave fallback
-    const submitHandler = onCreate || onSave;
-    if (submitHandler) {
-      // Merge form state with includeData
-      submitHandler(
-        {
-          ...state,
-          ...safeIncludeData,
-        } as { [key in keyof T]: FormValue } & K,
-        () => {
-          setCreateModalActive(false);
-          if (callback) callback();
-        }
-      );
-    } else {
+  // Runs onCreate/onUpdate/onSave. The handler either calls the callback it receives
+  // (closes the modal and clears loading) or returns a promise: resolved closes the modal
+  // and clears loading; rejected only clears loading, so the modal stays open with the
+  // entered values and the caller shows the error (e.g. via validate or its own state).
+  const runSubmitHandler = (
+    submitHandler: any,
+    state: { [key in keyof T]: FormValue },
+    closeModal: () => void,
+    callback?: () => void,
+  ) => {
+    if (!submitHandler) {
       // No handler provided, just close modal
-      setCreateModalActive(false);
+      closeModal();
       if (callback) callback();
+      return;
+    }
+
+    // Guard against the handler both calling the callback and returning a promise
+    // (e.g. an async function that calls the callback)
+    let settled = false;
+    const onSuccess = () => {
+      if (settled) return;
+      settled = true;
+      closeModal();
+      if (callback) callback();
+    };
+    const onFailure = () => {
+      if (settled) return;
+      settled = true;
+      if (callback) callback();
+    };
+
+    // Merge form state with includeData
+    const result = submitHandler(
+      {
+        ...state,
+        ...safeIncludeData,
+      } as { [key in keyof T]: FormValue } & K,
+      onSuccess
+    );
+
+    if (result && typeof result.then === 'function') {
+      result.then(onSuccess, onFailure);
     }
   };
 
-  const handleEditSubmit: OnSubmit<T> = (state, callback) => {
+  const handleCreateSubmit: OnSubmit<T> = (state, callback) =>
+    // Priority: onCreate > onSave fallback
+    runSubmitHandler(onCreate || onSave, state, () => setCreateModalActive(false), callback);
+
+  const handleEditSubmit: OnSubmit<T> = (state, callback) =>
     // Priority: onUpdate > onSave fallback
-    const submitHandler = onUpdate || onSave;
-    if (submitHandler) {
-      // Merge form state with includeData
-      submitHandler(
-        {
-          ...state,
-          ...safeIncludeData,
-        } as { [key in keyof T]: FormValue } & K,
-        () => {
-          setEditModalState(null);
-          if (callback) callback();
-        }
-      );
-    } else {
-      // No handler provided, just close modal
-      setEditModalState(null);
-      if (callback) callback();
-    }
-  };
+    runSubmitHandler(onUpdate || onSave, state, () => setEditModalState(null), callback);
 
   // Convert entity state to form initial state
   const getFormInitialState = (entityState: ({ [key in keyof T]: FormValue } & K) | null): InitialState<T> => {

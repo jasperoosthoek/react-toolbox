@@ -75,6 +75,26 @@ import { FormProvider, FormInput } from '@jasperoosthoek/react-toolbox';
 </FormProvider>
 ```
 
+`FormModalProvider` adds create and edit modals. `onCreate`, `onUpdate` and `onSave` receive the form data and either
+call the callback they get to close the modal, or return a promise: when it resolves the modal closes, when it rejects
+the modal stays open with the entered values so the user can correct them and save again. Showing the error is up to
+you, e.g. through `validate` or your own state. An `async` handler always returns a promise, so to keep the modal open
+it should throw rather than return.
+
+```typescript
+import { FormModalProvider, FormCreateModalButton } from '@jasperoosthoek/react-toolbox';
+
+<FormModalProvider
+  formFields={formFields}
+  // Promise style: resolves -> close, rejects -> stay open
+  onCreate={(data) => api.post('/items', data)}
+  // Callback style: the modal closes when close() is called
+  onUpdate={(data, close) => { api.put(`/items/${data.id}`, data).then(close); }}
+>
+  <FormCreateModalButton />
+</FormModalProvider>
+```
+
 ### Icon Buttons
 30+ pre-built buttons with loading states and confirmation dialogs.
 
