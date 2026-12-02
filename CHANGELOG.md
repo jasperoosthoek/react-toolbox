@@ -445,3 +445,6 @@
 
 ##### Version 0.12.2
 - Fix `FormBadgesSelection` with `multiple` not selecting a badge when the field starts without a value, and not showing clicked badges with numeric values as selected
+
+##### Version 0.12.3
+- `FormModalProvider`: `onCreate`, `onUpdate` and `onSave` may return a promise. When it resolves the modal closes, also when the handler never calls the callback; when it rejects the modal stays open with the entered values and Save is enabled again, so the user can correct them and retry (showing the error is up to the handler, e.g. with `validate` or its own state). Note that an `async` handler always returns a promise: to keep the modal open, reject or throw instead of returning. Handlers that call the callback and don't return a promise work as before
