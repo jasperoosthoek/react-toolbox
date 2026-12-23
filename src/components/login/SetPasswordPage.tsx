@@ -49,7 +49,7 @@ export const SetPasswordPage = ({
                 onChange={(e: ChangeEvent<HTMLInputElement>) =>
                   setState({ password: e.target.value })
                 }
-                placeholder={strings.getString('enter_password')}
+                placeholder={strings.getString('enter_password') ?? undefined}
                 onKeyDown={(e: KeyboardEvent<HTMLInputElement>) =>
                   e.key === 'Enter' && handleSubmit()
                 }
@@ -64,7 +64,7 @@ export const SetPasswordPage = ({
                 onChange={(e: ChangeEvent<HTMLInputElement>) =>
                   setState({ confirmPassword: e.target.value })
                 }
-                placeholder={strings.getString('confirm_password')}
+                placeholder={strings.getString('confirm_password') ?? undefined}
                 onKeyDown={(e: KeyboardEvent<HTMLInputElement>) =>
                   e.key === 'Enter' && handleSubmit()
                 }

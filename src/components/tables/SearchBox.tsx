@@ -33,7 +33,7 @@ export const SearchBox = ({
           value={value}
           placeholder={
             placeholder !== false
-              ? placeholder || strings.getString('search')
+              ? placeholder || (strings.getString('search') ?? undefined)
               : undefined
           }
           onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}

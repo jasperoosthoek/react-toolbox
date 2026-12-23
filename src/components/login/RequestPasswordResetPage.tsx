@@ -61,7 +61,7 @@ export const RequestPasswordResetPage = ({
                     onChange={(e: ChangeEvent<HTMLInputElement>) =>
                       setState({ email: e.target.value })
                     }
-                    placeholder={strings.getString('enter_email')}
+                    placeholder={strings.getString('enter_email') ?? undefined}
                     onKeyDown={(e: KeyboardEvent<HTMLInputElement>) =>
                       e.key === 'Enter' && handleSubmit()
                     }

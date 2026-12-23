@@ -22,9 +22,9 @@ const DeleteConfirmButton = ({
   return (
     <ConfirmButton
       {...props}
-      modalTitle={modalTitle || strings.getString('delete') }
-      modalBody={modalBody || strings.getString('are_you_sure')}
-      confirmText={confirmText || strings.getString('delete')}
+      modalTitle={modalTitle || (strings.getString('delete') ?? undefined) }
+      modalBody={modalBody || (strings.getString('are_you_sure') ?? undefined)}
+      confirmText={confirmText || (strings.getString('delete') ?? undefined)}
       onConfirm={onDelete}
       buttonComponent={DeleteButton}
     />

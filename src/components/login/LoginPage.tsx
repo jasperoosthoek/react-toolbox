@@ -43,7 +43,7 @@ export const LoginPage = ({
                 onChange={(e: ChangeEvent<HTMLInputElement>) =>
                   setState({ email: e.target.value })
                 }
-                placeholder={strings.getString('enter_email')}
+                placeholder={strings.getString('enter_email') ?? undefined}
                 onKeyDown={(e: KeyboardEvent<HTMLInputElement>) =>
                   e.key === 'Enter' && handleSubmit()
                 }
@@ -58,7 +58,7 @@ export const LoginPage = ({
                 onChange={(e: ChangeEvent<HTMLInputElement>) =>
                   setState({ password: e.target.value })
                 }
-                placeholder={strings.getString('enter_password')}
+                placeholder={strings.getString('enter_password') ?? undefined}
                 onKeyDown={(e: KeyboardEvent<HTMLInputElement>) =>
                   e.key === 'Enter' && handleSubmit()
                 }

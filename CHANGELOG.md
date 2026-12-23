@@ -448,3 +448,6 @@
 
 ##### Version 0.12.3
 - `FormModalProvider`: `onCreate`, `onUpdate` and `onSave` may return a promise. When it resolves the modal closes, also when the handler never calls the callback; when it rejects the modal stays open with the entered values and Save is enabled again, so the user can correct them and retry (showing the error is up to the handler, e.g. with `validate` or its own state). Note that an `async` handler always returns a promise: to keep the modal open, reject or throw instead of returning. Handlers that call the callback and don't return a promise work as before
+
+##### Version 0.12.4
+- Support `react-localization` 2.1, whose `strings.getString()` is now typed as returning `string | null`: a missing string is passed on as `undefined`, so placeholders, modal titles, button texts and error messages fall back as before instead of failing to type-check
