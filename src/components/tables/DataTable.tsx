@@ -281,7 +281,7 @@ export const DataTable = <D extends any[]>({
                   type="text"
                   name="table-filter"
                   value={filterText}
-                  placeholder={strings.getString('search')}
+                  placeholder={strings.getString('search') ?? undefined}
                   onChange={e => setFilterText(e.target.value)}
                 />
                 <CloseButton

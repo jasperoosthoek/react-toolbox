@@ -85,7 +85,7 @@ export const FormFile = (props: FormFileProps) => {
       if (maxSize && file.size > maxSize) {
         setUploading(prev => ({
           ...prev,
-          [tempId]: { progress: 0, previewUrl: '', name: file.name, error: strings.getString('error_file_too_large') }
+          [tempId]: { progress: 0, previewUrl: '', name: file.name, error: strings.getString('error_file_too_large') ?? undefined }
         }));
         continue;
       }
@@ -131,7 +131,7 @@ export const FormFile = (props: FormFileProps) => {
         blobUrlsRef.current.delete(previewUrl);
         setUploading(prev => ({
           ...prev,
-          [tempId]: { ...prev[tempId], previewUrl: '', error: err instanceof Error ? err.message : strings.getString('error_file_upload_failed') }
+          [tempId]: { ...prev[tempId], previewUrl: '', error: err instanceof Error ? err.message : (strings.getString('error_file_upload_failed') ?? undefined) }
         }));
       }
     }
@@ -227,7 +227,7 @@ export const FormFile = (props: FormFileProps) => {
       {(multiple || (files.length === 0 && !Object.values(uploading).some(u => !u.error))) && (
         <div
           role="button"
-          aria-label={strings.getString('file_upload')}
+          aria-label={strings.getString('file_upload') ?? undefined}
           className={`form-file-dropzone border rounded p-3 text-center ${isInvalid ? 'border-danger' : 'border-secondary'}`}
           onClick={() => inputRef.current?.click()}
           onDragOver={(e) => {

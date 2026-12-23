@@ -213,7 +213,7 @@ export const FormModalProvider: React.FC<FormModalProviderProps<T, K>> = ({
         >
           <FormModal
             show={createModalActive}
-            modalTitle={createModalTitle || strings.getString('modal_create')}
+            modalTitle={createModalTitle || (strings.getString('modal_create') ?? undefined)}
             onHide={() => setCreateModalActive(false)}
             dialogClassName={dialogClassName}
             width={width}
@@ -234,7 +234,7 @@ export const FormModalProvider: React.FC<FormModalProviderProps<T, K>> = ({
         >
           <FormModal
             show={!!editModalState}
-            modalTitle={editModalTitle || strings.getString('modal_edit')}
+            modalTitle={editModalTitle || (strings.getString('modal_edit') ?? undefined)}
             onHide={() => setEditModalState(null)}
             dialogClassName={dialogClassName}
             width={width}
